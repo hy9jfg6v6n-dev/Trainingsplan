@@ -112,8 +112,10 @@ function videos(){
   ${S.videos.map(v=>`<div class="card row"><div class="grow"><b style="overflow-wrap:anywhere">${esc(v.name)}</b><div class="mu">${fmt(Math.round(v.size/1e5)/10)} MB</div></div><button class="bad" data-a="delvideo" data-id="${v.id}">Löschen</button></div>`).join('')}`}
 function more(){
   return `<h1>Mehr</h1>
+  <h2>Teilen</h2><p class="mu">Plan mit Videos an eine andere Person oder ein anderes Gerät weitergeben.</p>
+  <button class="wide pri" data-a="share">Mit anderen teilen</button>
   <h2>Datensicherung</h2><p class="mu">Enthält Plan, Verlauf und Notizen (ohne Videos). Speichere sie regelmäßig in „Dateien“.</p>
-  <button class="wide pri" data-a="export">Sicherung exportieren</button><button class="wide" data-a="import">Sicherung oder Plan importieren</button><input type="file" id="ifile" accept=".json,application/json" hidden>
+  <button class="wide pri" data-a="export">Sicherung exportieren</button><button class="wide" data-a="import">Sicherung, Plan oder Paket importieren</button><input type="file" id="ifile" hidden>
   <h2>Einstellungen</h2><button class="wide" data-a="sound">Signalton: ${S.settings.sound?'an':'aus'}</button><button class="wide" data-a="test">Signal testen</button>
   <h2>Zurücksetzen</h2><button class="wide bad" data-a="empty">Plan leeren (Verlauf bleibt)</button>`}
 
@@ -189,10 +191,54 @@ function clean(j){
     videos:S.videos,
     sessions:j.sessions.map(s=>({id:id(s.id),dayId:id(s.dayId),dayName:str(s.dayName),date:num(s.date),minutes:num(s.minutes),exercises:(s.exercises||[]).map(x=>({exId:id(x.exId),name:str(x.name),sets:sets(x.sets)})).filter(x=>x.sets.length)}))}}}
 async function importFile(f){
+  if(await f.slice(0,8).text()===MAGIC)return importPack(f);
   let r;try{r=clean(JSON.parse(await f.text()))}catch(e){toast('Import nicht möglich','Die Datei ist keine gültige Sicherung oder Plandatei.');return}
   ask(r.full?'Sicherung einspielen?':'Plan übernehmen?',r.full?'Plan, Verlauf und Notizen werden durch die Sicherung ersetzt.':'Der aktuelle Plan wird ersetzt. Der Verlauf bleibt erhalten.','Importieren',()=>{
     if(r.full)S=r.full;else{S.days=r.plan;S.demo=false;S.active=null}
     save();go({v:'home'})})}
+
+/* ---------- Teilen-Paket: Kennung + Kopflänge + JSON + Videodateien hintereinander ---------- */
+const MAGIC='TRAINPK1';
+let pack=null;
+const shareSheet=()=>sheet(`<h2 style="margin-top:0">Mit anderen teilen</h2><p class="mu">Der Trainingsplan ist immer dabei.</p>
+  ${[['pv','Videos und Zuordnungen',true],['ph','Mein Verlauf',false],['pn','Meine Notizen',false]].map(([id,l,on])=>`<label class="row" style="font-size:17px;color:var(--tx);min-height:48px"><input type="checkbox" id="${id}" ${on?'checked':''} style="width:26px;min-height:26px"> ${l}</label>`).join('')}
+  ${btns('Paket erstellen')}`,()=>{buildPack($('#pv').checked,$('#ph').checked,$('#pn').checked);return false});
+async function buildPack(withV,withH,withN){
+  $('#sheetbody').innerHTML='<p>Paket wird erstellt …</p>';sheetOk=null;
+  try{
+    const data=JSON.parse(JSON.stringify(S));data.active=null;data.demo=false;
+    if(!withH)data.sessions=[];
+    data.days.forEach(d=>d.exercises.forEach(e=>{if(!withN)e.note='';if(!withV)Object.assign(e,{video:null,start:0,end:0})}));
+    const list=[],blobs=[];let missing=0;
+    if(withV){const used=new Set(data.days.flatMap(d=>d.exercises.map(e=>e.video)).filter(Boolean));
+      for(const v of S.videos.filter(v=>used.has(v.id))){const b=await idb('videos','readonly',s=>s.get(v.id));
+        if(!b){missing++;continue}list.push({id:v.id,name:v.name,size:b.size,type:b.type});blobs.push(b)}}
+    const head=new Blob([JSON.stringify({data,videos:list,history:withH,notes:withN})]);
+    const name='training-paket-'+new Date().toISOString().slice(0,10)+'.training';
+    pack=new File([MAGIC,String(head.size).padStart(10,'0'),head,...blobs],name,{type:'application/octet-stream'});
+    $('#sheetbody').innerHTML=`<h2 style="margin-top:0">Paket ist fertig</h2><p>${fmt(Math.round(pack.size/1e5)/10)} MB · ${list.length} Video(s)</p>
+      ${withV&&!list.length?'<p style="color:var(--bad)">Keiner Übung ist ein Video zugeordnet, daher ist keines enthalten.</p>':''}
+      ${missing?'<p style="color:var(--bad)">Mindestens eine Videodatei fehlt auf diesem Gerät.</p>':''}
+      <button class="wide pri" data-a="sendpack">Teilen / Sichern</button><button class="wide" data-a="sclose">Schließen</button>`;
+  }catch(e){toast('Paket nicht erstellt','Vermutlich reicht der Speicher nicht.')}}
+async function sendFile(file){
+  try{if(navigator.canShare?.({files:[file]})){await navigator.share({files:[file]});return}}catch(e){if(e.name==='AbortError')return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(file);a.download=file.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
+async function importPack(f){
+  let p,r;const parts=[];
+  try{const len=+(await f.slice(8,18).text());let pos=18+len;
+    p=JSON.parse(await f.slice(18,pos).text());r=clean(p.data).full;if(!r)throw 0;
+    for(const v of p.videos){if(!/^[\w-]{1,40}$/.test(v.id)||!(v.size>0)||pos+v.size>f.size)throw 0;
+      parts.push({meta:{id:v.id,name:String(v.name),size:v.size},blob:f.slice(pos,pos+v.size,String(v.type||'video/mp4'))});pos+=v.size}
+  }catch(e){toast('Import nicht möglich','Das Paket ist beschädigt oder unvollständig. Bitte erneut senden lassen.');return}
+  ask('Paket übernehmen?',`Dein Plan wird ersetzt. ${p.history?'Dein Verlauf wird durch den aus dem Paket ersetzt.':'Dein Verlauf bleibt erhalten.'} ${p.notes?'Die Notizen kommen aus dem Paket.':'Deine Notizen zu gleichen Übungen bleiben erhalten.'}`,'Importieren',async()=>{
+    toast('Wird importiert …','Bitte die App geöffnet lassen.');
+    try{for(const x of parts)await idb('videos','readwrite',s=>s.put(x.blob,x.meta.id))}
+    catch(e){toast('Import abgebrochen','Der Speicher reicht für die Videos nicht. Dein Plan wurde nicht verändert.');return}
+    if(!p.history)r.sessions=S.sessions;
+    if(!p.notes)r.days.forEach(d=>d.exercises.forEach(e=>{e.note=findEx(e.id)?.e.note||''}));
+    r.videos=[...S.videos.filter(v=>!parts.some(x=>x.meta.id===v.id)),...parts.map(x=>x.meta)];
+    r.settings=S.settings;S=r;await save();closeSheet();go({v:'home'})})}
 
 /* ---------- Aktionen ---------- */
 const A={
@@ -230,6 +276,7 @@ const A={
  unvid:()=>{const{e}=findEx(view.id);Object.assign(e,{video:null,start:0,end:0});save();closeSheet();render()},
  pickvideo:()=>$('#vfile').click(),
  delvideo:t=>ask('Video löschen?','Auch alle Zuordnungen zu diesem Video werden entfernt.','Löschen',async()=>{const id=t.dataset.id;await idb('videos','readwrite',s=>s.delete(id));S.videos=S.videos.filter(v=>v.id!==id);S.days.forEach(d=>d.exercises.forEach(e=>{if(e.video===id)Object.assign(e,{video:null,start:0,end:0})}));save();render()},'bad'),
+ share:shareSheet, sendpack:()=>sendFile(pack),
  export:exportData, import:()=>$('#ifile').click(),
  sound:()=>{S.settings.sound=!S.settings.sound;save();render()},
  test:()=>{unlockAudio();beep();$('#flash').style.display='grid'},
