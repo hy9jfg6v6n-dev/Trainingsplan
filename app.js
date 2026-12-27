@@ -128,8 +128,9 @@ async function loadVideo(){
   box.innerHTML='<video controls playsinline preload="metadata"></video>';
   clip(box.firstChild,videoURL,e.start,e.end)}
 function clip(v,url,start,end){ /* spielt nur den Abschnitt start–end */
-  v.src=url+(start||end?`#t=${start}${end?','+end:''}`:'');
-  v.onloadedmetadata=()=>{v.currentTime=start||0};
+  v.onloadedmetadata=()=>{v.currentTime=start||0.001}; /* Sprung zeigt auf iOS auch das erste Bild */
+  v.onerror=()=>{const p=document.createElement('p');p.className='mu';p.style.color='var(--bad)';p.textContent='Video kann nicht abgespielt werden (Fehler '+(v.error?.code||'?')+').';v.after(p)};
+  v.src=url;v.load();
   v.onplay=()=>{if(v.currentTime<start-.3||(end&&v.currentTime>=end-.1))v.currentTime=start};
   v.ontimeupdate=()=>{if(end&&!v.paused&&v.currentTime>=end){v.pause();v.currentTime=start}}}
 let edit=null,editURL=null;
@@ -146,7 +147,7 @@ async function videoSheet(e){
     if(end&&end<=start){alertInline('Das Ende muss nach dem Start liegen.');return false}
     Object.assign(e,{video:$('#vsel').value,start,end});save();render()});
   preview(edit.video)}
-async function preview(id){const b=await idb('videos','readonly',s=>s.get(id));if(!b||!$('#ev'))return;if(editURL)URL.revokeObjectURL(editURL);editURL=URL.createObjectURL(b);$('#ev').src=editURL}
+async function preview(id){const b=await idb('videos','readonly',s=>s.get(id));if(!b||!$('#ev'))return;if(editURL)URL.revokeObjectURL(editURL);editURL=URL.createObjectURL(b);const v=$('#ev');v.onloadedmetadata=()=>{v.currentTime=0.001};v.src=editURL;v.load()}
 function alertInline(t){let p=$('#err');if(!p){p=document.createElement('p');p.id='err';p.style.color='var(--bad)';$('#sheetbody').append(p)}p.textContent=t}
 
 /* ---------- Pausentimer (zeitstempelbasiert) ---------- */
