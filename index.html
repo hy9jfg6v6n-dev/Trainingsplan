@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Training">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="theme-color" content="#101214">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>Training</title>
+<meta name="claude:search" content="Trainings-App fürs Handy: Trainingstage durchgehen, Sätze abhaken, Gewichte und Verlauf erfassen, Pausentimer, Übungsvideos und Notizen. Dunkles, großflächiges Design.">
+<style>
+:root{--bg:#101214;--card:#1b1f23;--line:#2c3238;--tx:#f2f4f5;--mu:#9aa4ad;--ac:#c6f24e;--ok:#3ddc84;--bad:#ff6b6b}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--tx);font:17px/1.4 -apple-system,system-ui,sans-serif}
+main{max-width:600px;margin:0 auto;padding:calc(env(safe-area-inset-top) + 12px) 14px calc(env(safe-area-inset-bottom) + 190px)}
+h1{font-size:28px;margin:8px 0 14px}h2{font-size:19px;margin:24px 0 8px}
+.mu{color:var(--mu);font-size:15px}
+.card{background:var(--card);border-radius:16px;padding:14px;margin-bottom:10px}
+.row{display:flex;gap:8px;align-items:center}.grow{flex:1;min-width:0}
+button,input,textarea,select{font:inherit;color:inherit}
+button{border:0;border-radius:12px;background:var(--line);min-height:48px;padding:0 14px;font-weight:600;cursor:pointer}
+button.pri{background:var(--ac);color:#111}button.bad{color:var(--bad)}
+button.wide{width:100%;margin-bottom:8px}
+button.item{display:flex;width:100%;text-align:left;align-items:center;gap:12px;background:var(--card);padding:14px;margin-bottom:10px;min-height:68px;font-weight:400}
+.item b{display:block}
+.badge{width:34px;height:34px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;flex:none;font-weight:700}
+.badge.done{background:var(--ok);border-color:var(--ok);color:#111}
+input,textarea,select{width:100%;background:#0b0d0e;border:1px solid var(--line);border-radius:12px;padding:10px;min-height:48px}
+textarea{min-height:110px}label{display:block;color:var(--mu);font-size:14px;margin:10px 0 4px}
+video{width:100%;border-radius:16px;background:#000;max-height:42vh}
+.set{background:var(--card);border-radius:16px;padding:10px;margin-bottom:8px}
+.set.done{outline:2px solid var(--ok)}
+.step{display:flex;align-items:center;gap:4px}
+.step button{min-width:44px;padding:0;font-size:22px}
+.step input{text-align:center;font-size:20px;font-weight:700;padding:4px;min-width:0}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.cols small{display:block;text-align:center;color:var(--mu)}
+.dock{position:fixed;left:0;right:0;bottom:0;background:#15181b;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:5}
+.dock>div:not(#bar){max-width:600px;margin:0 auto;padding:8px 10px}
+#timer .t{font-size:40px;font-weight:800;font-variant-numeric:tabular-nums;min-width:100px}
+#timer button{padding:0 10px}
+#bar{height:4px;background:var(--ac);width:0}
+nav{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+nav button{background:none;color:var(--mu)}nav button.on{color:var(--ac)}
+#flash{position:fixed;inset:0;background:var(--ac);color:#111;z-index:20;display:none;place-items:center;text-align:center;font-size:40px;font-weight:800}
+#sheet{position:fixed;inset:0;background:#000a;z-index:10;display:none;align-items:flex-end}
+#sheet>div{background:var(--card);width:100%;max-width:600px;margin:0 auto;border-radius:20px 20px 0 0;padding:18px 16px calc(env(safe-area-inset-bottom) + 16px);max-height:88vh;overflow:auto}
+[hidden]{display:none!important}
+svg{width:100%;height:auto}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<div class="dock">
+  <div id="bar"></div>
+  <div id="timer" hidden><div class="row">
+    <div class="t" id="tval">1:30</div><div class="grow"></div>
+    <button data-a="tadj" data-v="-15">−15</button><button data-a="tadj" data-v="15">+15</button>
+    <button data-a="treset" aria-label="Zurücksetzen">↺</button><button class="pri" data-a="ttoggle" id="tbtn" style="min-width:76px">Start</button>
+  </div></div>
+  <div><nav id="nav"></nav></div>
+</div>
+<div id="sheet"><div id="sheetbody"></div></div>
+<div id="flash" data-a="flashoff"><div>Pause vorbei!<br><small>Antippen</small></div></div>
+<script src="app.js"></script>
+</body>
+</html>
